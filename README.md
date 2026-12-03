@@ -1,63 +1,157 @@
-# MAS Comfort Pack V2
+# Voice Coder
 
-Two small submods for **[Monika After Story](https://github.com/Monika-After-Story/MonikaModDev)** (the Doki Doki Literature Club mod) that make it calmer and less stressful to play.
+Hands-free dictation for Windows that types into **any** application, with spoken commands for symbols, Enter, Tab and deleting. It works in English and Hungarian, and new languages can be added in the launcher with a few clicks. It was built as an accessibility tool for people who cannot use a keyboard comfortably.
 
-> ## ⚠️ UNTESTED
-> These submods were written from reading the Monika After Story source code, but they have **not been tested in the actual game yet**. Use them at your own risk.
-> **Back up your save data first** (the `DDLC-...` folder in `%AppData%\RenPy`) and try them on a copy of the game, not your only save. Bug reports are welcome.
+> **AI-generated code: please read**
+> Most of this project's code and documentation was written with the help of an AI assistant (Claude by Anthropic), directed and tested by the author. AI-written code can contain bugs, mistakes and unexpected behavior, and some parts may not have been tested on every setup.
+>
+> - Read the code before you run it. The launcher types keystrokes into whatever window has focus, starts a local server, and can start and close programs on your computer.
+> - Do not use it where a wrong keystroke could cause harm or data loss (for example in a terminal with administrator rights, or when handling important documents) unless you have tested it there first.
+> - The software is provided as is, without warranty of any kind. You use it at your own risk.
+> - Found a bug? Please open an issue.
 
-> ## 🤖 AI WARNING
-> The code in this package was **written by an AI** (Claude, made by Anthropic), working from the public Monika After Story source code, with me (Dani) directing what it should do. AI-written code can contain mistakes that look correct, and it was only checked by reading the MAS source and by testing the logic outside the game, never inside MAS itself. Please read the two small `.rpy` files before you install them if you can, and keep your backup.
+You can speak with either of two engines and switch between them at any time:
 
-## What's inside
+| Engine | How it works | Needs internet |
+|---|---|---|
+| **Google** (browser speech) | Uses the speech recognition built into Chrome or Edge | Yes |
+| **Local** (faster-whisper) | Runs a Whisper model on your own PC | No (only to download a model once) |
 
-### No Scares
-Turns off the scary content:
-- jump scares inside the scary stories
-- the Sayori / Yuri / Natsuki name scares
-- the glitch greeting and the ghost greeting
-- the scary stories themselves
-- the random "Horror genre" topic
+## Features
 
-It edits no MAS files. It only sets MAS's own flags and locks MAS's own scary events every time MAS starts, so anything MAS unlocks later is locked again. Each part has its own switch in the game menu (see **Settings**), and switching a part off puts back what the submod had changed.
+- Types recognized text into whatever window has focus
+- Two engines: browser speech and local faster-whisper
+- Several local models: tiny, base, small, medium, large-v3 (switchable at runtime)
+- English and Hungarian built in; add more languages in the launcher with a few clicks, no code editing ([guide](ADDING_A_LANGUAGE.md))
+- Spoken commands for symbols and keys: "open paren", "new line", "delete word", "nyitó zárójel", "új sor", "törlés"
+- Editable command list, shared by the launcher and the voice window
+- Control window with engine, language, model, hotkeys, language list and command editor
+- Topmost, click-through HUD showing listening status and the last phrase
+- Global toggle hotkey and an emergency kill switch that releases held keys
 
-### Gentle Quit
-Closing the game without telling Monika goodbye no longer costs affection and no longer creates an apology you have to give. This is for people who can't always say goodbye first, or who simply need to close the game quickly.
+## Requirements
 
-Note: with this installed, real crashes also get no special crash greeting.
+- Windows 10 or 11
+- [AutoHotkey v2](https://www.autohotkey.com/)
+- [Python 3](https://www.python.org/downloads/) (available as `pythonw`, `python` or `py`)
+- Google Chrome or Microsoft Edge
+- Optional, for the local engine: `pip install faster-whisper`
 
-Note: some MAS scenes close the game by themselves, such as the ghost greeting. Those already count as a normal close in MAS, so they never cost affection with or without this submod.
+## Install and run
 
-## Settings
+1. Put these files in one folder:
+   - `voice_coder_launcher.ahk`
+   - `voice_coder.html`
+   - `voice_coder_server.py`
+2. *(Optional, for the local engine)* run `pip install faster-whisper`.
+3. Double-click `voice_coder_launcher.ahk`.
 
-Everything is controlled from the **Submods** page in the game menu. No file editing needed. Both submods are on by default.
+The launcher starts a small helper server that only listens on your own computer (`127.0.0.1:8765`), opens the voice window in its own browser window, and shows the control window. Allow the microphone the first time the browser asks. The launcher uses its own browser profile, so the permission is remembered.
 
-| Submod | Switch |
+## Using it
+
+1. Click into the application you want to type in.
+2. Press **F5** (or use the button in the voice window or the launcher) to start listening.
+3. Speak. The text appears where your cursor is.
+4. Press **F5** again to stop.
+
+If your first choice fails (for example the local model is not ready), the voice window says why and you can switch the engine to Google.
+
+### Hotkeys
+
+| Default | Action |
 |---|---|
-| No Scares | Jump scares in the scary stories |
-| No Scares | Name scares (Sayori / Yuri / Natsuki) |
-| No Scares | Glitch and ghost greetings |
-| No Scares | Scary stories |
-| No Scares | Random horror topic |
-| Gentle Quit | No affection loss when closing without a goodbye |
-| Gentle Quit | Skip Monika's "you closed me suddenly" dialogue (off = she still mentions it, but nothing is lost) |
+| `F5` | Start or stop listening |
+| `Ctrl+Shift+F12` | Emergency kill switch: quits everything and releases held keys |
 
-No Scares changes apply the next time you start the game.
+Change them in the launcher's **Hotkeys** tab. They are saved in `voice_coder.ini`.
 
-## Install
+### Local models
 
-1. Back up your save data (see the warning above).
-2. Copy the `game` folder from this package into your Monika After Story folder (the one containing `DDLC.exe`) and let it merge.
-3. Start MAS. You can install either submod or both, then open the **Submods** page in the game menu to change the options.
+Pick a model in the launcher and press **Load model**. The first time you use a model, it is downloaded from Hugging Face. Larger models are more accurate, especially for languages other than English, but they are slower and need more memory.
 
-## Uninstall
+| Model | Download size (approx.) | Notes |
+|---|---|---|
+| tiny | ~75 MB | fastest, least accurate |
+| base | ~150 MB | |
+| small | ~500 MB | default |
+| medium | ~1.5 GB | |
+| large-v3 | ~3 GB | most accurate, heaviest |
 
-Switch the options off in the Submods page first (this puts things back), then delete `game/Submods/NoScares` and/or `game/Submods/GentleQuit`.
+The launcher's status line shows whether the model is loading, ready, or not detected (with the reason).
 
-## Compatibility
+## Spoken commands
 
-Written for **MAS 0.12.x** (Ren'Py 6 / Python 2). Newer Python 3 builds of MAS use a different submod header and are not supported yet.
+Commands live in a plain list, one per line:
+
+```
+spoken phrase => output | spacing
+```
+
+Examples:
+
+```
+open paren => ( | open
+comma => , | punct
+new line => \n | raw
+delete word => key:^{Backspace} | raw
+nyitó zárójel => ( | open
+új sor => \n | raw
+```
+
+- `\n` is Enter and `\t` is Tab.
+- `key:` followed by AutoHotkey key names presses keys instead of typing text.
+- Spacing is one of `tight`, `open`, `close`, `punct`, `op`, `raw`.
+
+Edit the list in the launcher's **Commands** tab or at the bottom of the voice window. The full format and the built-in delete commands are described in [ADDING_A_LANGUAGE.md](ADDING_A_LANGUAGE.md).
+
+Command words are recognized anywhere in a spoken sentence. If you say "delete" while dictating, it acts as the command and is not typed.
+
+## Adding a language
+
+Open the launcher's **Languages** tab, pick a language from the list (about 25 are included) and press **Add**. If yours is not listed, enter its Whisper code, a name and the Google speech code. Then add its spoken commands in the **Commands** tab. No code needs to be edited. See [ADDING_A_LANGUAGE.md](ADDING_A_LANGUAGE.md).
+
+## Privacy
+
+- **Local engine:** audio stays on your computer.
+- **Google engine:** the browser sends your speech to its online speech service (Chrome to Google, Edge to Microsoft). Use the local engine if that is not acceptable.
+- The helper server only accepts connections from your own computer.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| "Local engine not detected" | Run `pip install faster-whisper` with the same Python the launcher uses, then reload the model. The launcher shows the exact error. |
+| Model download messages about Hugging Face or symlinks | Harmless warnings. The download still works. |
+| Server does not start | Check that Python is installed and runs as `pythonw`, `python` or `py`. Errors from the server are written to `voice_coder_server.log`. |
+| Port 8765 already in use | Close any other copy of Voice Coder, or end the leftover Python process. |
+| Microphone blocked | Allow the microphone for the voice window in the browser, then press start again. |
+| Text goes to the wrong window | Click into the target application first. Text is typed into whichever window has focus. |
+| Poor Hungarian or other-language results with the local engine | Try a larger model. |
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `voice_coder_launcher.ahk` | Control window (engine, language, model, hotkeys, languages, commands), HUD, starts the server, types the text |
+| `voice_coder.html` | Voice window: engines, languages, spoken-command processing |
+| `voice_coder_server.py` | Local helper server: serves the page, runs the local model, shares commands |
+| `ADDING_A_LANGUAGE.md` | Guide to adding languages and writing commands |
+
+Created while running (you may want to add them to `.gitignore`):
+
+```
+voice_coder.ini
+voice_commands.txt
+voice_languages.txt
+voice_coder_server.log
+vc_profile/
+```
 
 ## About
 
-Made by **Dani**, who is mobility-impaired (*mozgássérült*), as part of building game-accessibility tools where game companies don't.
+Voice Coder was made by Dani, who is mobility-impaired (in Hungarian: *mozgássérült*), to give people like him accessibility tools where game and software companies do not.
+
+Készítette: Dani, mozgássérült fejlesztő, mozgássérült embereknek.
+  
+ 
