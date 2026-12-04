@@ -1,4 +1,4 @@
-# Voice Coder
+# Voice Coder (v2)
 
 Hands-free dictation for Windows that types into **any** application, with spoken commands for symbols, Enter, Tab and deleting. It works in English and Hungarian, and new languages can be added in the launcher with a few clicks. It was built as an accessibility tool for people who cannot use a keyboard comfortably.
 
@@ -21,7 +21,9 @@ You can speak with either of two engines and switch between them at any time:
 
 - Types recognized text into whatever window has focus
 - Two engines: browser speech and local faster-whisper
-- Several local models: tiny, base, small, medium, large-v3 (switchable at runtime)
+- Several local models: tiny, base, small, medium, large-v3, or your own model folder (switchable at runtime)
+- Engine files: add speech engines by dropping a `.js` file into the `engines` folder
+- Settings for where models are stored
 - English and Hungarian built in; add more languages in the launcher with a few clicks, no code editing ([guide](ADDING_A_LANGUAGE.md))
 - Spoken commands for symbols and keys: "open paren", "new line", "delete word", "nyitó zárójel", "új sor", "törlés"
 - Editable command list, shared by the launcher and the voice window
@@ -111,37 +113,59 @@ Command words are recognized anywhere in a spoken sentence. If you say "delete" 
 
 Open the launcher's **Languages** tab, pick a language from the list (about 25 are included) and press **Add**. If yours is not listed, enter its Whisper code, a name and the Google speech code. Then add its spoken commands in the **Commands** tab. No code needs to be edited. See [ADDING_A_LANGUAGE.md](ADDING_A_LANGUAGE.md).
 
-## Adding your own speech engine (current method)
+## Adding your own speech engine
 
-Engines are defined in `voice_coder.html`, in the `ENGINES` list in the script, right after the two built-in engines (Google and Local). Each engine is one block:
+Engines are plain JavaScript files. Put a `.js` file in the `engines` folder next to the launcher, restart the launcher, and the engine appears in the engine dropdown of both the launcher and the voice window. Spoken commands, typing, the HUD and the hotkeys all work with it unchanged. The launcher's Settings tab has an **Open engines folder** button.
+
+A ready-made example is in `engines/custom_http_engine.js.example`. It sends each spoken phrase to a web service of your choice and expects `{"text": "..."}` back. Rename it to `custom_http_engine.js` and set its address to try it.
+
+An engine file registers itself like this:
 
 ```js
 ENGINES.myengine = {
-  name: "My engine",                       // shown in the engine dropdown
+  name: "My engine",                       // shown in the engine dropdowns
+  sensitivity: true,                       // optional: show the microphone sensitivity slider
   async check() {                          // is it usable right now?
     return { ok: true, msg: "Ready." };    // or { ok: false, msg: "why not" }
   },
   async start(lang, ctx) {                 // begin listening
     // lang = language code from the Languages tab, e.g. "en" or "hu"
-    // call ctx.emit("recognized text") for each finished phrase
-    // ctx.status("message") shows a status line
-    // ctx.fatal("message") stops listening and shows the message
+    // ctx.emit("recognized text")  for each finished phrase
+    // ctx.status("message")        shows a status line
+    // ctx.fatal("message")         stops listening and shows the message
   },
   stop() {                                 // stop listening and release the microphone
   }
 };
 ```
 
-What you get for free: the new engine appears in the voice window's dropdown, and everything after recognition (spoken commands, typing into other windows, the HUD, the toggle hotkey) works with it unchanged.
+Engine files can use `ENGINES`, `api()`, `$()`, `log()` and `setStatus()` from the voice window. Good built-in examples are `ENGINES.google` (wraps the browser's speech recognition) and `ENGINES.local` (records audio and posts it to the helper server) in `voice_coder.html`.
 
-Good examples to copy:
-- `ENGINES.google` wraps the browser's built-in speech recognition.
-- `ENGINES.local` records audio in the page and posts it to the helper server (`/transcribe`). To add another local model (for example Vosk or whisper.cpp), copy this pattern and add a matching endpoint to `voice_coder_server.py`.
+Notes:
+- An engine file is ordinary code that runs inside the voice window. Only add engine files you trust and have read.
+- Another local model (for example Vosk or whisper.cpp) needs a matching endpoint in `voice_coder_server.py`. The server only runs faster-whisper models itself.
 
-Current limits:
-- The launcher's engine dropdown only lists Google and Local. Choose a custom engine in the voice window instead.
-- The server only knows faster-whisper models.
-- Engines are added by editing code. A simpler way (engine files and settings for engine and model locations) is planned for the next version.
+## Settings: where models are stored
+
+The launcher's **Settings** tab controls where speech models live.
+
+- **Model storage folder:** where downloaded faster-whisper models are kept. Leave it empty for the default Hugging Face cache (`C:\Users\<you>\.cache\huggingface\hub`). Choose a folder, for example on a bigger drive, and press **Save and reload model**. Models already downloaded elsewhere are not moved, so copy them over or download again.
+- **Use a model from a folder:** point to a model you already have on disk in faster-whisper (CTranslate2) format and press **Load this model**.
+- **Open this folder** and **Open engines folder** open the folders in Explorer.
+
+- **Write a server log (recommended):** on by default. The log file `voice_coder_server.log` records errors and download messages from the helper server. You can turn it off, but this is **not recommended**: without the log, problems such as a model that fails to load are much harder to find and fix. The launcher asks you to confirm before turning it off, and the change applies the next time Voice Coder starts. **Open server log** opens the file.
+
+The settings are saved in `voice_settings.txt`.
+
+## The background server
+
+Voice Coder runs a small helper server (`voice_coder_server.py`) in the background. It has no window, so you will not see it, but it is running whenever Voice Coder is.
+
+- The launcher tells you when it starts: a notification, a status line on the Control tab, the tray icon tooltip, and a note at the top of the voice window.
+- It listens only on your own computer (`127.0.0.1`, port 8765). Other computers cannot connect to it.
+- It stops when you quit Voice Coder (**Quit and stop server**, the kill hotkey, or the tray menu).
+- If the launcher is force-closed, the server can keep running. End the `pythonw` or `python` process in Task Manager, or just start the launcher again, which reuses it.
+- If the server is stopped while Voice Coder is open, typing and the hotkeys stop working until you restart the launcher.
 
 ## Privacy
 
@@ -169,6 +193,7 @@ Current limits:
 | `voice_coder.html` | Voice window: engines, languages, spoken-command processing |
 | `voice_coder_server.py` | Local helper server: serves the page, runs the local model, shares commands |
 | `ADDING_A_LANGUAGE.md` | Guide to adding languages and writing commands |
+| `engines/` | Drop-in speech engine files (includes `custom_http_engine.js.example`) |
 
 Created while running (you may want to add them to `.gitignore`):
 
@@ -176,6 +201,7 @@ Created while running (you may want to add them to `.gitignore`):
 voice_coder.ini
 voice_commands.txt
 voice_languages.txt
+voice_settings.txt
 voice_coder_server.log
 vc_profile/
 ```
@@ -185,7 +211,3 @@ vc_profile/
 Voice Coder was made by Dani, who is mobility-impaired (in Hungarian: *mozgássérült*), to give people like him accessibility tools where game and software companies do not.
 
 Készítette: Dani, mozgássérült fejlesztő, mozgássérült embereknek.
-
-## License
-
- 
