@@ -188,4 +188,4 @@ Készítette: Dani, mozgássérült fejlesztő, mozgássérült embereknek.
 
 ## License
 
-Add a license file of your choice before publishing (for example MIT).
+ 
