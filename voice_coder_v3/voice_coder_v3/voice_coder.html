@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voice Coder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#16181d; --card:#20232b; --fg:#e8eaf0; --mute:#8d93a3; --acc:#4da3ff; --ok:#3ecf8e; --bad:#ff5d6c; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:14px; background:var(--bg); color:var(--fg); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size:18px; margin:0 0 10px; }
+  .card { background:var(--card); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  label { color:var(--mute); font-size:12px; }
+  select, button, input[type=range], textarea { font:inherit; }
+  select, textarea { background:#12141a; color:var(--fg); border:1px solid #333847; border-radius:6px; padding:5px 8px; }
+  button { background:var(--acc); color:#06121f; border:0; border-radius:6px; padding:7px 14px; font-weight:600; cursor:pointer; }
+  button.sec { background:#333847; color:var(--fg); }
+  button.big { font-size:16px; padding:10px 22px; }
+  .dot { width:12px; height:12px; border-radius:50%; background:#555; display:inline-block; }
+  .dot.on { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  #status { color:var(--mute); }
+  #log { height:150px; overflow:auto; background:#12141a; border-radius:6px; padding:8px; font-family:Consolas, monospace; font-size:13px; white-space:pre-wrap; }
+  #log .t { color:var(--mute); }
+  textarea { width:100%; height:180px; font-family:Consolas, monospace; font-size:12px; }
+  .engmsg { font-size:12px; color:var(--mute); }
+  .warn { background:#4a2b2f; color:#ffd5d9; padding:8px 12px; border-radius:8px; margin-bottom:12px; display:none; }
+  small { color:var(--mute); }
+</style>
+</head>
+<body>
+<h1>Voice Coder</h1>
+<div class="warn" id="nosrv">The helper server is not reachable. Start the page with voice_coder_launcher.ahk, not by double-clicking this file.</div>
+
+<div class="engmsg" id="srvnote" style="margin-bottom:10px"></div>
+
+<div class="card">
+  <div class="row">
+    <button class="big" id="toggle">Start listening</button>
+    <span class="dot" id="dot"></span><span id="status">Idle</span>
+  </div>
+  <div class="row">
+    <label for="engine">Engine</label>
+    <select id="engine"></select>
+    <label for="lang">Language</label>
+    <select id="lang"></select>
+    <label><input type="checkbox" id="typeout" checked> Type into other apps</label>
+  </div>
+  <div class="row">
+    <label for="punct">Punctuation from the engine</label>
+    <select id="punct">
+      <option value="keep">Keep it</option>
+      <option value="final">Remove the final period</option>
+      <option value="all">Remove all engine punctuation</option>
+    </select>
+    <label><input type="checkbox" id="dictation"> Dictation mode (spoken commands off)</label>
+  </div>
+  <div class="row" id="sensrow">
+    <label for="sens">Mic sensitivity (lower = more sensitive)</label>
+    <input type="range" id="sens" min="2" max="40" value="8">
+  </div>
+  <div class="engmsg" id="engmsg"></div>
+</div>
+
+<div class="card">
+  <div class="row"><strong>Heard</strong><small>(F5 in the launcher also toggles listening)</small></div>
+  <div id="log"></div>
+</div>
+
+<div class="card">
+  <div class="row"><strong>Spoken commands</strong><small>one per line: phrase =&gt; output | spacing (tight, open, close, punct, op, raw). \n = Enter, \t = Tab, key:{Backspace} = press keys.</small></div>
+  <textarea id="cmds" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="savecmds">Save commands</button>
+    <button class="sec" id="resetcmds">Reset to defaults</button>
+  </div>
+</div>
+
+<div class="card">
+  <strong>About</strong>
+  <p>Voice Coder was made by Dani, who is mobility-impaired (in Hungarian: <em>mozgássérült</em>), to give people like him accessibility tools where game and software companies do not.</p>
+  <p>Készítette: Dani, mozgássérült fejlesztő, mozgássérült embereknek.</p>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const BASE = location.protocol.startsWith("http") ? location.origin : null;
+if (!BASE) $("nosrv").style.display = "block";
+else $("srvnote").textContent = "A helper server is running in the background on this computer (127.0.0.1:8765). It stops when you quit Voice Coder from the launcher.";
+
+async function api(path, body, headers) {
+  if (!BASE) return null;
+  try {
+    const r = await fetch(BASE + path, body === undefined ? {} : { method: "POST", body: body, headers: headers || {} });
+    return await r.text();
+  } catch (e) { return null; }
+}
+
+/* ---------------- spoken commands ---------------- */
+const DEFAULT_CMDS = [
+  "open paren => ( | open", "close paren => ) | close",
+  "open parenthesis => ( | open", "close parenthesis => ) | close",
+  "open bracket => [ | open", "close bracket => ] | close",
+  "open brace => { | open", "close brace => } | close",
+  "comma => , | punct", "period => . | punct", "dot => . | tight",
+  "semicolon => ; | punct", "colon => : | punct",
+  "equals => = | op", "double equals => == | op", "not equals => != | op",
+  "plus => + | op", "minus => - | op", "times => * | op", "slash => / | tight",
+  "backslash => \\\\ | tight", "underscore => _ | tight", "dash => - | tight",
+  "quote => \" | tight", "single quote => ' | tight", "backtick => \u0060 | tight",
+  "hash => # | open", "at sign => @ | open", "dollar sign => $ | open",
+  "percent => % | op", "ampersand => & | op", "pipe => | | op",
+  "less than => < | op", "greater than => > | op", "arrow => => | op",
+  "new line => \\n | raw", "enter => \\n | raw", "tab => \\t | raw",
+  "delete => key:^{Backspace} | raw", "delete word => key:^{Backspace} | raw",
+  "delete character => key:{Backspace} | raw", "delete line => key:+{Home}{Delete} | raw",
+  "delete forward => key:{Delete} | raw",
+  "törlés => key:^{Backspace} | raw", "szó törlése => key:^{Backspace} | raw",
+  "karakter törlése => key:{Backspace} | raw", "sor törlése => key:+{Home}{Delete} | raw",
+  "exclamation mark => ! | punct", "question mark => ? | punct", "caret => ^ | tight", "tilde => ~ | tight",
+  "nyitó zárójel => ( | open", "záró zárójel => ) | close",
+  "nyitó szögletes zárójel => [ | open", "záró szögletes zárójel => ] | close",
+  "nyitó kapcsos zárójel => { | open", "záró kapcsos zárójel => } | close",
+  "vessző => , | punct", "pont => . | punct", "pontosvessző => ; | punct", "kettőspont => : | punct",
+  "felkiáltójel => ! | punct", "kérdőjel => ? | punct",
+  "egyenlő => = | op", "egyenlőségjel => = | op", "dupla egyenlő => == | op", "nem egyenlő => != | op",
+  "plusz => + | op", "mínusz => - | op", "szorozva => * | op", "csillag => * | op", "kötőjel => - | tight",
+  "perjel => / | tight", "per jel => / | tight", "visszaper => \\\\ | tight", "aláhúzás => _ | tight",
+  "idézőjel => \" | tight", "aposztróf => ' | tight",
+  "kettős kereszt => # | open", "kukac => @ | open", "dollár => $ | open", "százalék => % | op",
+  "és jel => & | op", "függőleges vonal => | | op", "kisebb mint => < | op", "nagyobb mint => > | op",
+  "nyíl => => | op", "új sor => \\n | raw", "tabulátor => \\t | raw"
+];
+const SPACING = { text:[1,1], tight:[0,0], open:[1,0], close:[0,1], punct:[0,1], op:[1,1], raw:[0,0] };
+let CMDS = [], MAXW = 1;
+
+function unesc(s) { return s.replace(/\\(n|t|\\)/g, (m, c) => c === "n" ? "\n" : c === "t" ? "\t" : "\\"); }
+function parseCmds(raw) {
+  CMDS = [];
+  for (const line of raw.split("\n")) {
+    const i = line.indexOf("=>");
+    if (i < 1) continue;
+    const say = line.slice(0, i).trim().toLowerCase();
+    let rest = line.slice(i + 2);
+    let mode = "tight";
+    const j = rest.lastIndexOf("|");
+    if (j >= 0 && SPACING[rest.slice(j + 1).trim()]) { mode = rest.slice(j + 1).trim(); rest = rest.slice(0, j); }
+    let out = unesc(rest.trim());
+    if (out.startsWith("key:")) out = "\u0001" + out.slice(4) + "\u0002";   // key action, sent as keystrokes
+    if (say && out !== "") CMDS.push({ words: say.split(/\s+/), out, mode });
+  }
+  MAXW = CMDS.reduce((m, c) => Math.max(m, c.words.length), 1);
+}
+const CMD_VER = "# v3";
+function phraseOf(line) { const i = line.indexOf("=>"); return i > 0 ? line.slice(0, i).trim().toLowerCase() : null; }
+function mergeDefaults(raw) {
+  const have = new Set(raw.split("\n").map(phraseOf).filter(Boolean));
+  const add = DEFAULT_CMDS.filter(l => !have.has(phraseOf(l)));
+  const body = raw.replace(/^# v\d+\n?/, "").replace(/\s+$/, "");
+  return CMD_VER + "\n" + body + (add.length ? "\n" + add.join("\n") : "") + "\n";
+}
+async function loadCmds() {
+  let raw = await api("/commands");
+  let migrate = false;
+  if (!raw || !raw.trim()) { raw = localStorage.getItem("vc_cmds") || ""; migrate = true; }
+  if (!raw.startsWith(CMD_VER)) { raw = mergeDefaults(raw); migrate = true; }
+  $("cmds").value = raw; parseCmds(raw);
+  if (migrate) api("/commands", raw);
+}
+$("savecmds").onclick = async () => {
+  let v = $("cmds").value;
+  if (!v.startsWith(CMD_VER)) v = CMD_VER + "\n" + v;
+  parseCmds(v); await api("/commands", v); setStatus("Commands saved");
+};
+$("resetcmds").onclick = () => {
+  const raw = mergeDefaults("");
+  $("cmds").value = raw; parseCmds(raw); api("/commands", raw); setStatus("Commands reset");
+};
+
+function norm(w) { return w.toLowerCase().replace(/[.,!?;:]+$/, ""); }
+function process(text) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const pieces = [];
+  for (let i = 0; i < words.length;) {
+    let hit = null;
+    for (let n = Math.min(MAXW, words.length - i); n >= 1 && !hit; n--) {
+      const ph = words.slice(i, i + n).map(norm);
+      hit = CMDS.find(c => c.words.length === n && c.words.every((w, k) => w === ph[k]));
+      if (hit) { pieces.push({ v: hit.out, m: hit.mode }); i += n; }
+    }
+    if (!hit) { pieces.push({ v: words[i], m: "text" }); i++; }
+  }
+  let out = "", prevAfter = false;
+  for (const p of pieces) {
+    const [b, a] = SPACING[p.m];
+    if (out !== "" && prevAfter && b) out += " ";
+    out += p.v; prevAfter = !!a;
+  }
+  return out + (prevAfter && out !== "" ? " " : "");
+}
+
+/* ---------------- engines (add your own here) ----------------
+   An engine is { name, check(), start(lang, ctx), stop() }
+   ctx = { emit(text), status(msg), fatal(msg) } */
+/* Languages come from voice_languages.txt (edit them in the launcher's Languages tab).
+   Each line: code | name | Google speech code. The code is also the Whisper language code. */
+const DEFAULT_LANGS = "en | English | en-US\nhu | Magyar | hu-HU";
+let LANGS = {};
+function parseLangs(t) {
+  const o = {};
+  for (const line of t.split("\n")) {
+    const l = line.trim();
+    if (!l || l.startsWith("#")) continue;
+    const p = l.split("|").map(x => x.trim());
+    if (p[0] && p[1]) o[p[0]] = { label: p[1], google: p[2] || p[0] };
+  }
+  return o;
+}
+async function loadLangs() {
+  let o = parseLangs((await api("/languages")) || "");
+  if (!Object.keys(o).length) o = parseLangs(DEFAULT_LANGS);
+  const sel = $("lang");
+  const prev = sel.value || localStorage.getItem("vc_lang") || "en";
+  LANGS = o;
+  sel.innerHTML = "";
+  for (const k in LANGS) {
+    const opt = document.createElement("option");
+    opt.value = k; opt.textContent = LANGS[k].label; sel.appendChild(opt);
+  }
+  const keep = !!LANGS[prev];
+  sel.value = keep ? prev : Object.keys(LANGS)[0];
+  if (!keep && listening) stopListening();
+  pushState();
+}
+const ENGINES = {};
+
+ENGINES.google = (function () {
+  let rec = null, want = false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  return {
+    name: "Google (browser speech, needs internet)",
+    async check() {
+      return SR ? { ok: true, msg: "Browser speech recognition available (uses the browser's online service)." }
+                : { ok: false, msg: "This browser has no speech recognition. Use Chrome or Edge." };
+    },
+    async start(lang, ctx) {
+      want = true;
+      const run = () => {
+        rec = new SR();
+        rec.lang = (LANGS[lang] || {}).google || lang;
+        rec.continuous = true; rec.interimResults = true;
+        rec.onresult = e => {
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) ctx.emit(r[0].transcript); else ctx.status("… " + r[0].transcript);
+          }
+        };
+        rec.onerror = e => {
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") { want = false; ctx.fatal("Microphone blocked. Allow it in the browser."); }
+          else if (e.error !== "no-speech" && e.error !== "aborted") ctx.status("Error: " + e.error);
+        };
+        rec.onend = () => { if (want) setTimeout(run, 200); };
+        try { rec.start(); } catch (_) {}
+      };
+      run();
+    },
+    stop() { want = false; try { rec && rec.abort(); } catch (_) {} }
+  };
+})();
+
+ENGINES.local = (function () {
+  let stream, ac, timer, recorder = null, last = 0, startedAt = 0;
+  return {
+    name: "Local (faster-whisper on this PC)",
+    sensitivity: true,                       // shows the microphone sensitivity slider
+    async check() {
+      const t = await api("/status");
+      if (t === null) return { ok: false, msg: "Helper server not reachable." };
+      let s; try { s = JSON.parse(t); } catch (_) { return { ok: false, msg: "Bad server reply." }; }
+      if (s.ready) return { ok: true, msg: "Local model ready (" + s.model + ")." };
+      if (s.loading) return { ok: false, msg: "Local model '" + s.model + "' is loading (the first time it is downloaded)..." };
+      return { ok: false, msg: s.error ? "Local engine not detected: " + s.error : "No local model loaded." };
+    },
+    async start(lang, ctx) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      ac = new AudioContext();
+      const an = ac.createAnalyser(); an.fftSize = 1024;
+      ac.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const begin = () => {
+        const chunks = [];
+        const r = new MediaRecorder(stream);
+        recorder = r; startedAt = Date.now();
+        r.ondataavailable = e => chunks.push(e.data);
+        r.onstop = async () => {
+          if (Date.now() - startedAt < 450) return;
+          ctx.status("Transcribing…");
+          const res = await api("/transcribe", new Blob(chunks, { type: r.mimeType }), { "X-Lang": lang });
+          if (res === null) return ctx.status("Server not reachable");
+          try {
+            const j = JSON.parse(res);
+            if (j.error) ctx.status("Local error: " + j.error);
+            else if (j.text) ctx.emit(j.text);
+            else ctx.status("Listening…");
+          } catch (_) {}
+        };
+        r.start();
+      };
+      timer = setInterval(() => {
+        an.getByteTimeDomainData(buf);
+        let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        const now = Date.now(), th = +$("sens").value / 100;
+        if (m / 128 > th) { last = now; if (!recorder) begin(); }
+        else if (recorder && now - last > 800) { const r = recorder; recorder = null; try { r.stop(); } catch (_) {} }
+      }, 50);
+    },
+    stop() {
+      clearInterval(timer);
+      if (recorder) { try { recorder.stop(); } catch (_) {} recorder = null; }
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (ac) ac.close();
+    }
+  };
+})();
+
+/* ---------------- app logic ---------------- */
+let listening = false, lastHeard = "";
+const sel = $("engine");
+function rebuildEngines() {
+  const prev = sel.value || localStorage.getItem("vc_engine") || "google";
+  sel.innerHTML = "";
+  for (const k in ENGINES) { const o = document.createElement("option"); o.value = k; o.textContent = ENGINES[k].name; sel.appendChild(o); }
+  sel.value = ENGINES[prev] ? prev : "google";
+  api("/engine-list", Object.keys(ENGINES).map(k => k + " | " + ENGINES[k].name).join("\n"));
+}
+rebuildEngines();
+/* Engine files: every engines/*.js file is loaded at start-up and registers itself in ENGINES. */
+async function loadEngineFiles() {
+  const t = await api("/engines");
+  if (!t) return;
+  for (const f of t.split("\n").filter(Boolean)) {
+    await new Promise(res => {
+      const sc = document.createElement("script");
+      sc.src = "/engines/" + encodeURIComponent(f);
+      sc.onload = res;
+      sc.onerror = () => { log("Could not load engine file " + f); res(); };
+      document.head.appendChild(sc);
+    });
+  }
+  rebuildEngines(); refreshEngineMsg(); pushState();
+}
+async function safeCheck(eng) {
+  try { return await eng.check(); } catch (e) { return { ok: false, msg: "Engine error: " + e.message }; }
+}
+
+function setStatus(t) { $("status").textContent = t; }
+function pushState() { api("/state", JSON.stringify({ listening, engine: sel.value, lang: $("lang").value, heard: lastHeard })); }
+function log(t) {
+  const d = document.createElement("div");
+  d.textContent = t; $("log").appendChild(d);
+  while ($("log").childNodes.length > 60) $("log").removeChild($("log").firstChild);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+/* Engines (Whisper especially) add periods and commas by themselves. */
+function cleanPunct(t) {
+  const m = $("punct").value;
+  if (m === "all") return t.replace(/[.,!?;:]+(\s|$)/g, "$1");
+  if (m === "final") return t.replace(/[.]+\s*$/, "");
+  return t;
+}
+function plain(t) { t = t.trim(); return t ? t + " " : ""; }
+function emit(raw) {
+  raw = cleanPunct(raw);
+  const out = $("dictation").checked ? plain(raw) : process(raw);
+  if (!out.trim() && !/[\n\t]/.test(out)) return;
+  lastHeard = raw.trim();
+  log(raw.trim() + (out.trim() !== raw.trim() ? "   →   " + out.replace(/\u0001(.*?)\u0002/g, "⌨ $1").replace(/\n/g, "↵").replace(/\t/g, "⇥") : ""));
+  setStatus("Listening…");
+  if ($("typeout").checked) api("/out", out);
+  pushState();
+}
+async function refreshEngineMsg() {
+  const c = await safeCheck(ENGINES[sel.value]);
+  $("engmsg").textContent = c.msg;
+  $("sensrow").style.display = ENGINES[sel.value].sensitivity ? "flex" : "none";
+  return c;
+}
+async function startListening() {
+  if (listening) return;
+  const c = await refreshEngineMsg();
+  if (!c.ok) { setStatus(c.msg + (sel.value !== "google" ? " Switch the engine to Google." : "")); return; }
+  try {
+    await ENGINES[sel.value].start($("lang").value, {
+      emit, status: setStatus,
+      fatal: m => { stopListening(); setStatus(m); }
+    });
+  } catch (e) { setStatus("Cannot start: " + e.message); return; }
+  listening = true;
+  $("toggle").textContent = "Stop listening"; $("dot").classList.add("on");
+  setStatus("Listening…"); pushState();
+}
+function stopListening() {
+  if (listening) ENGINES[sel.value].stop();
+  listening = false;
+  $("toggle").textContent = "Start listening"; $("dot").classList.remove("on");
+  setStatus("Stopped"); pushState();
+}
+function toggle() { listening ? stopListening() : startListening(); }
+
+$("toggle").onclick = toggle;
+$("punct").value = localStorage.getItem("vc_punct") || "keep";
+$("dictation").checked = localStorage.getItem("vc_dictation") === "1";
+function pushOptions() { api("/options", $("punct").value + "|" + ($("dictation").checked ? 1 : 0)); }
+$("punct").onchange = () => { localStorage.setItem("vc_punct", $("punct").value); pushOptions(); };
+$("dictation").onchange = () => { localStorage.setItem("vc_dictation", $("dictation").checked ? "1" : "0"); pushOptions(); };
+sel.onchange = () => { if (listening) stopListening(); localStorage.setItem("vc_engine", sel.value); refreshEngineMsg(); pushState(); };
+$("lang").onchange = () => { if (listening) stopListening(); localStorage.setItem("vc_lang", $("lang").value); pushState(); };
+
+setInterval(async () => {
+  const t = await api("/cmd");
+  if (!t) return;
+  for (const c of t.split("\n")) {
+    if (c === "toggle") toggle();
+    else if (c === "start") startListening();
+    else if (c === "stop" && listening) stopListening();
+    else if (c === "reload") loadCmds();
+    else if (c === "reload-langs") loadLangs();
+    else if (c.startsWith("punct:")) { $("punct").value = c.slice(6); $("punct").onchange(); }
+    else if (c.startsWith("dictation:")) { $("dictation").checked = c.slice(10) === "on"; $("dictation").onchange(); }
+    else if (c.startsWith("engine:") && ENGINES[c.slice(7)]) { sel.value = c.slice(7); sel.onchange(); }
+    else if (c.startsWith("lang:")) { $("lang").value = c.slice(5); $("lang").onchange(); }
+  }
+}, 250);
+
+loadLangs(); loadCmds(); refreshEngineMsg(); pushState(); loadEngineFiles(); pushOptions();
+</script>
+</body>
+</html>

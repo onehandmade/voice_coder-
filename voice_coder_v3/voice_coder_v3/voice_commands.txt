@@ -1,0 +1,91 @@
+# v3
+
+open paren => ( | open
+close paren => ) | close
+open parenthesis => ( | open
+close parenthesis => ) | close
+open bracket => [ | open
+close bracket => ] | close
+open brace => { | open
+close brace => } | close
+comma => , | punct
+period => . | punct
+dot => . | tight
+semicolon => ; | punct
+colon => : | punct
+equals => = | op
+double equals => == | op
+not equals => != | op
+plus => + | op
+minus => - | op
+times => * | op
+slash => / | tight
+backslash => \\ | tight
+underscore => _ | tight
+dash => - | tight
+quote => " | tight
+single quote => ' | tight
+backtick => ` | tight
+hash => # | open
+at sign => @ | open
+dollar sign => $ | open
+percent => % | op
+ampersand => & | op
+pipe => | | op
+less than => < | op
+greater than => > | op
+arrow => => | op
+new line => \n | raw
+enter => \n | raw
+tab => \t | raw
+delete => key:^{Backspace} | raw
+delete word => key:^{Backspace} | raw
+delete character => key:{Backspace} | raw
+delete line => key:+{Home}{Delete} | raw
+delete forward => key:{Delete} | raw
+törlés => key:^{Backspace} | raw
+szó törlése => key:^{Backspace} | raw
+karakter törlése => key:{Backspace} | raw
+sor törlése => key:+{Home}{Delete} | raw
+exclamation mark => ! | punct
+question mark => ? | punct
+caret => ^ | tight
+tilde => ~ | tight
+nyitó zárójel => ( | open
+záró zárójel => ) | close
+nyitó szögletes zárójel => [ | open
+záró szögletes zárójel => ] | close
+nyitó kapcsos zárójel => { | open
+záró kapcsos zárójel => } | close
+vessző => , | punct
+pont => . | punct
+pontosvessző => ; | punct
+kettőspont => : | punct
+felkiáltójel => ! | punct
+kérdőjel => ? | punct
+egyenlő => = | op
+egyenlőségjel => = | op
+dupla egyenlő => == | op
+nem egyenlő => != | op
+plusz => + | op
+mínusz => - | op
+szorozva => * | op
+csillag => * | op
+kötőjel => - | tight
+perjel => / | tight
+per jel => / | tight
+visszaper => \\ | tight
+aláhúzás => _ | tight
+idézőjel => " | tight
+aposztróf => ' | tight
+kettős kereszt => # | open
+kukac => @ | open
+dollár => $ | open
+százalék => % | op
+és jel => & | op
+függőleges vonal => | | op
+kisebb mint => < | op
+nagyobb mint => > | op
+nyíl => => | op
+új sor => \n | raw
+tabulátor => \t | raw

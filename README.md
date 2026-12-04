@@ -1,6 +1,6 @@
-# Voice Coder (v2)
+# Voice Coder (v3)
 
-Hands-free dictation for Windows that types into **any** application, with spoken commands for symbols, Enter, Tab and deleting. It works in English and Hungarian, and new languages can be added in the launcher with a few clicks. It was built as an accessibility tool for people who cannot use a keyboard comfortably.
+Hands-free dictation for Windows that types into **any** application, with spoken commands for symbols, Enter, Tab and deleting. It works in English and Hungarian, and new languages can be added in the launcher with a few clicks. It was built as an accessibility tool for people who cannot use a keyboard comfortably. It also works as a regular speech-to-text tool for emails, documents, chat and notes.
 
 > **AI-generated code: please read**
 > Most of this project's code and documentation was written with the help of an AI assistant (Claude by Anthropic), directed and tested by the author. AI-written code can contain bugs, mistakes and unexpected behavior, and some parts may not have been tested on every setup.
@@ -25,6 +25,8 @@ You can speak with either of two engines and switch between them at any time:
 - Engine files: add speech engines by dropping a `.js` file into the `engines` folder
 - Settings for where models are stored
 - English and Hungarian built in; add more languages in the launcher with a few clicks, no code editing ([guide](ADDING_A_LANGUAGE.md))
+- Option to remove the punctuation that engines add by themselves (final period only, or all of it)
+- Dictation mode: one switch turns the spoken commands off for plain speech-to-text
 - Spoken commands for symbols and keys: "open paren", "new line", "delete word", "nyitó zárójel", "új sor", "törlés"
 - Editable command list, shared by the launcher and the voice window
 - Control window with engine, language, model, hotkeys, language list and command editor
@@ -58,6 +60,13 @@ The launcher starts a small helper server that only listens on your own computer
 4. Press **F5** again to stop.
 
 If your first choice fails (for example the local model is not ready), the voice window says why and you can switch the engine to Google.
+
+### Punctuation and dictation mode
+
+Both settings are on the launcher's Control tab and in the voice window, and they stay in sync.
+
+- **Punctuation:** engines, Whisper in particular, add periods and commas by themselves. Choose **Keep the engine's punctuation** (default), **Remove the final period**, or **Remove all engine punctuation**. Removing all of it keeps dots inside words and numbers (`3.5`, `file.txt`). Your spoken commands such as "comma" and "period" still work, because they are applied afterwards.
+- **Dictation mode:** turns all spoken commands off, so every word is typed as it is heard. Use it for emails, documents and chat, where words like "delete", "enter" or "tab" should be typed and not obeyed.
 
 ### Hotkeys
 
