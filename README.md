@@ -111,6 +111,38 @@ Command words are recognized anywhere in a spoken sentence. If you say "delete" 
 
 Open the launcher's **Languages** tab, pick a language from the list (about 25 are included) and press **Add**. If yours is not listed, enter its Whisper code, a name and the Google speech code. Then add its spoken commands in the **Commands** tab. No code needs to be edited. See [ADDING_A_LANGUAGE.md](ADDING_A_LANGUAGE.md).
 
+## Adding your own speech engine (current method)
+
+Engines are defined in `voice_coder.html`, in the `ENGINES` list in the script, right after the two built-in engines (Google and Local). Each engine is one block:
+
+```js
+ENGINES.myengine = {
+  name: "My engine",                       // shown in the engine dropdown
+  async check() {                          // is it usable right now?
+    return { ok: true, msg: "Ready." };    // or { ok: false, msg: "why not" }
+  },
+  async start(lang, ctx) {                 // begin listening
+    // lang = language code from the Languages tab, e.g. "en" or "hu"
+    // call ctx.emit("recognized text") for each finished phrase
+    // ctx.status("message") shows a status line
+    // ctx.fatal("message") stops listening and shows the message
+  },
+  stop() {                                 // stop listening and release the microphone
+  }
+};
+```
+
+What you get for free: the new engine appears in the voice window's dropdown, and everything after recognition (spoken commands, typing into other windows, the HUD, the toggle hotkey) works with it unchanged.
+
+Good examples to copy:
+- `ENGINES.google` wraps the browser's built-in speech recognition.
+- `ENGINES.local` records audio in the page and posts it to the helper server (`/transcribe`). To add another local model (for example Vosk or whisper.cpp), copy this pattern and add a matching endpoint to `voice_coder_server.py`.
+
+Current limits:
+- The launcher's engine dropdown only lists Google and Local. Choose a custom engine in the voice window instead.
+- The server only knows faster-whisper models.
+- Engines are added by editing code. A simpler way (engine files and settings for engine and model locations) is planned for the next version.
+
 ## Privacy
 
 - **Local engine:** audio stays on your computer.
@@ -153,5 +185,7 @@ vc_profile/
 Voice Coder was made by Dani, who is mobility-impaired (in Hungarian: *mozgássérült*), to give people like him accessibility tools where game and software companies do not.
 
 Készítette: Dani, mozgássérült fejlesztő, mozgássérült embereknek.
-  
- 
+
+## License
+
+Add a license file of your choice before publishing (for example MIT).
