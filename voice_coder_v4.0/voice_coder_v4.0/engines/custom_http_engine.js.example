@@ -1,0 +1,83 @@
+/* Voice Coder engine file: Custom HTTP service (example)
+
+   HOW TO USE
+   1. Rename this file to custom_http_engine.js (remove ".example").
+   2. Set SERVICE_URL below.
+   3. Restart the launcher (or reload the voice window). The engine appears in the dropdowns.
+
+   WHAT IT DOES
+   Listens to the microphone, cuts the speech into phrases, and POSTs each phrase as audio
+   (webm) to SERVICE_URL with the header "X-Lang: <language code>".
+   The service must answer with JSON:  {"text": "recognized text"}
+   (or {"error": "message"}), and it must allow requests from this page (CORS).
+
+   WRITING YOUR OWN ENGINE
+   Every engines/*.js file is loaded as a normal script and registers itself in ENGINES.
+   Available to engine files: ENGINES, api(), $(), log(), setStatus().
+   An engine has: name, check(), start(lang, ctx), stop(), and optionally sensitivity: true
+   (shows the microphone sensitivity slider).
+   ctx.emit(text) sends a finished phrase, ctx.status(msg) shows a message,
+   ctx.fatal(msg) stops listening and shows the message.
+*/
+(function () {
+  const SERVICE_URL = "http://127.0.0.1:9000/transcribe";   // <- change this
+
+  let stream, ac, timer, recorder = null, last = 0, startedAt = 0;
+
+  ENGINES.customhttp = {
+    name: "Custom HTTP service",
+    sensitivity: true,
+
+    async check() {
+      return { ok: true, msg: "Sends each phrase to " + SERVICE_URL };
+    },
+
+    async start(lang, ctx) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      ac = new AudioContext();
+      const an = ac.createAnalyser(); an.fftSize = 1024;
+      ac.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+
+      const begin = () => {
+        const chunks = [];
+        const r = new MediaRecorder(stream);
+        recorder = r; startedAt = Date.now();
+        r.ondataavailable = e => chunks.push(e.data);
+        r.onstop = async () => {
+          if (Date.now() - startedAt < 450) return;
+          ctx.status("Sending...");
+          try {
+            const res = await fetch(SERVICE_URL, {
+              method: "POST",
+              headers: { "X-Lang": lang },
+              body: new Blob(chunks, { type: r.mimeType })
+            });
+            const j = await res.json();
+            if (j.error) ctx.status("Service error: " + j.error);
+            else if (j.text) ctx.emit(j.text);
+            else ctx.status("Listening...");
+          } catch (e) {
+            ctx.status("Cannot reach the service: " + e.message);
+          }
+        };
+        r.start();
+      };
+
+      timer = setInterval(() => {
+        an.getByteTimeDomainData(buf);
+        let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        const now = Date.now(), th = +$("sens").value / 100;
+        if (m / 128 > th) { last = now; if (!recorder) begin(); }
+        else if (recorder && now - last > +$("pause").value) { const r = recorder; recorder = null; try { r.stop(); } catch (_) {} }
+      }, 50);
+    },
+
+    stop() {
+      clearInterval(timer);
+      if (recorder) { try { recorder.stop(); } catch (_) {} recorder = null; }
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (ac) ac.close();
+    }
+  };
+})();

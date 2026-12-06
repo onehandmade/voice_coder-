@@ -1,4 +1,4 @@
-# Voice Coder (v3)
+# Voice Coder (v4.0)
 
 Hands-free dictation for Windows that types into **any** application, with spoken commands for symbols, Enter, Tab and deleting. It works in English and Hungarian, and new languages can be added in the launcher with a few clicks. It was built as an accessibility tool for people who cannot use a keyboard comfortably. It also works as a regular speech-to-text tool for emails, documents, chat and notes.
 
@@ -24,6 +24,7 @@ You can speak with either of two engines and switch between them at any time:
 - Several local models: tiny, base, small, medium, large-v3, or your own model folder (switchable at runtime)
 - Engine files: add speech engines by dropping a `.js` file into the `engines` folder
 - Settings for where models are stored
+- Speed options: NVIDIA GPU support, faster decoding, adjustable pause before a phrase is sent
 - English and Hungarian built in; add more languages in the launcher with a few clicks, no code editing ([guide](ADDING_A_LANGUAGE.md))
 - Option to remove the punctuation that engines add by themselves (final period only, or all of it)
 - Dictation mode: one switch turns the spoken commands off for plain speech-to-text
@@ -90,6 +91,18 @@ Pick a model in the launcher and press **Load model**. The first time you use a 
 | large-v3 | ~3 GB | most accurate, heaviest |
 
 The launcher's status line shows whether the model is loading, ready, or not detected (with the reason).
+
+## If dictation feels slow
+
+Where the delay comes from, and what to change:
+
+| Cause | What to do |
+|---|---|
+| Large local model (medium, large-v3) | Use `small`, `base` or `tiny`. This is usually the biggest factor on a CPU. |
+| Local model running on the CPU | If you have an NVIDIA graphics card, choose **NVIDIA GPU (CUDA)** in the Settings tab. It needs the CUDA libraries that faster-whisper requires (see its documentation). If the GPU cannot be used, the CPU is used instead, and the reason is written to the server log. |
+| Careful decoding | Keep **Faster, slightly less accurate decoding** ticked (default). Untick it for the most accurate text. |
+| Waiting for the end of a phrase | The local engine waits for a pause before sending. Lower **Pause before sending** in the voice window. Too low and long sentences may be cut into pieces. |
+| Google engine | The browser decides when a phrase is finished and needs the internet. Not much can be changed. Try the local engine with a small model. |
 
 ## Spoken commands
 
@@ -161,6 +174,8 @@ The launcher's **Settings** tab controls where speech models live.
 - **Model storage folder:** where downloaded faster-whisper models are kept. Leave it empty for the default Hugging Face cache (`C:\Users\<you>\.cache\huggingface\hub`). Choose a folder, for example on a bigger drive, and press **Save and reload model**. Models already downloaded elsewhere are not moved, so copy them over or download again.
 - **Use a model from a folder:** point to a model you already have on disk in faster-whisper (CTranslate2) format and press **Load this model**.
 - **Open this folder** and **Open engines folder** open the folders in Explorer.
+- **Local model runs on:** CPU (default) or NVIDIA GPU (CUDA). Changing it reloads the model. The GPU option needs an NVIDIA graphics card and extra libraries that Voice Coder does not install (the CUDA runtime libraries and cuDNN that faster-whisper requires; see its documentation for the exact versions). The launcher shows a warning before you switch. If the libraries are missing, the CPU is used instead and the reason is written to the server log. The status line shows whether the model is running on the GPU or the CPU.
+- **Faster, slightly less accurate decoding:** on by default. Untick it for the best accuracy at the cost of speed.
 
 - **Write a server log (recommended):** on by default. The log file `voice_coder_server.log` records errors and download messages from the helper server. You can turn it off, but this is **not recommended**: without the log, problems such as a model that fails to load are much harder to find and fix. The launcher asks you to confirm before turning it off, and the change applies the next time Voice Coder starts. **Open server log** opens the file.
 
